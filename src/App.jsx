@@ -524,22 +524,26 @@ const [toasts, setToasts] = useState([])
                   return (
                     <article key={h.project_id} className={'card' + (on ? ' picked' : '')} role="listitem">
                       {h.featured_gallery && <img className="shot" src={h.featured_gallery} alt="" loading="lazy" />}
-                      {h.icon_url ? <img src={h.icon_url} alt="" width="56" height="56" loading="lazy" /> : <div className="ph" aria-hidden="true"><Package size={22} /></div>}
-                      <div className="body">
-                        <h3>{h.title}</h3>
-                        <span className="by">by {h.author}</span>
+                      <div className="card-body">
+                        <div className="top-row" style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.5rem' }}>
+                          {h.icon_url ? <img className="card-icon" src={h.icon_url} alt="" loading="lazy" /> : <div className="card-ph" aria-hidden="true"><Package size={22} /></div>}
+                          <div className="info" style={{ minWidth: 0 }}>
+                            <h3>{h.title}</h3>
+                            <span className="by">by {h.author}</span>
+                          </div>
+                        </div>
                         <p>{h.description}</p>
                         <div className="meta">
                           <span className="stat" title="Downloads"><Download size={12} /> {fmt(h.downloads)}</span>
                           <span className="stat" title="Follows"><Heart size={12} /> {fmt(h.follows || 0)}</span>
                           {h.display_categories?.slice(0, 3).map((c) => <span key={c} className="chip">{c}</span>)}
                         </div>
-                        <div className="row">
-                          <button onClick={() => setDetail({ id: h.project_id, title: h.title, type })}>Details</button>
-                          <button className={'icon' + (favs.some((f) => f.id === h.project_id) ? ' on' : '')} aria-label={`Favorite ${h.title}`} onClick={() => toggleFav({ id: h.project_id, title: h.title, icon: h.icon_url, slug: h.slug, type })}><Heart size={14} /></button>
-                        </div>
                       </div>
-                      <button className={'addbtn' + (on ? ' on' : '')} aria-pressed={on} aria-label={`Add ${h.title} to pack`} onClick={() => toggleLog(h)}>{on ? <Check size={18} /> : <Plus size={20} />}</button>
+                      <div className="card-actions">
+                        <button onClick={() => setDetail({ id: h.project_id, title: h.title, type })} className="details-btn">Details</button>
+                        <button className={'fav-btn' + (favs.some((f) => f.id === h.project_id) ? ' on' : '')} aria-label={`Favorite ${h.title}`} onClick={() => toggleFav({ id: h.project_id, title: h.title, icon: h.icon_url, slug: h.slug, type })}><Heart size={16} /></button>
+                        <button className={'addbtn' + (on ? ' on' : '')} aria-pressed={on} aria-label={`Add ${h.title} to pack`} onClick={() => toggleLog(h)}>{on ? <Check size={18} /> : <Plus size={20} />}</button>
+                      </div>
                     </article>
                   )
                 })}

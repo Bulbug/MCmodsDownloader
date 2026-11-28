@@ -487,82 +487,239 @@ aside.pack.open{display:block}
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 1.5rem;
   margin-top: 0;
 }
 
 .card {
   position: relative;
-  display: grid;
-  grid-template-columns: 56px minmax(0, 1fr) auto;
-  gap: 2px 14px;
-  align-items: start;
-  padding: 18px;
-  border-radius: 20px;
-  background: var(--glass);
-  flex-wrap: nowrap;
-  transition: transform 0.22s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.22s cubic-bezier(0.4, 0, 0.2, 1), border-color 0.22s cubic-bezier(0.4, 0, 0.2, 1), background 0.22s cubic-bezier(0.4, 0, 0.2, 1);
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  border-radius: 1.5rem;
+  background: var(--panel2);
+  border: 1px solid var(--line);
+  overflow: hidden;
+  transition: transform 200ms cubic-bezier(0.4, 0, 0.2, 1), box-shadow 200ms cubic-bezier(0.4, 0, 0.2, 1), border-color 200ms cubic-bezier(0.4, 0, 0.2, 1), background 200ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .card:hover:not(.picked) {
   transform: translateY(-4px);
   border-color: var(--mute);
-  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.4);
 }
 
 .card:active:not(.picked) {
-  transform: scale(0.98);
-  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.25);
+  transform: scale(0.97);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
 }
 
-.card img:not(.shot), .card .ph {
-  grid-column: 1;
-  grid-row: 1;
-  width: 56px;
-  height: 56px;
-  border-radius: 16px;
-  margin: 0;
+.card.picked {
+  border-color: var(--teal);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--teal) 30%, transparent);
+}
+
+.card > .shot {
+  width: 100%;
+  height: 140px;
+  object-fit: cover;
+  display: block;
+  transition: transform 400ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.card:hover > .shot {
+  transform: scale(1.05);
+}
+
+.card-body {
+  padding: 1rem;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.card-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  object-fit: cover;
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+
+.card-ph {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
   display: grid;
   place-items: center;
-  object-fit: cover;
-  background: var(--panel2);
-}
-
-.card .body {
-  grid-column: 2;
-  grid-row: 1;
-  min-width: 0;
+  color: var(--mute);
 }
 
 .card h3 {
-  font: 700 18px var(--display);
+  font: 700 16px/1.2 var(--display);
+  margin: 0;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.card .by {
+  font: 500 12.5px/1.3 var(--font);
+  color: var(--mute);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.card p {
+  font: 400 12.5px/1.4 var(--font);
+  color: color-mix(in srgb, var(--text) 70%, transparent);
+  margin: 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.card .meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--line);
+}
+
+.card .stat {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--mute);
+  font: 500 11.5px var(--font);
+}
+
+.card .chip {
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--panel) 80%, transparent);
+  color: var(--mute);
+  font: 500 11px var(--font);
+  text-transform: capitalize;
+  border: 1px solid color-mix(in srgb, var(--line) 50%, transparent);
+}
+
+.card-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border-top: 1px solid var(--line);
+  background: color-mix(in srgb, var(--panel2) 80%, transparent);
 }
 
 .card .addbtn {
-  grid-column: 3;
-  grid-row: 1;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  min-width: 44px;
+  border-radius: 50%;
+  padding: 0;
+  border: 0;
+  background: var(--grad);
+  color: #fff;
+  box-shadow: 0 6px 16px rgba(106, 72, 245, 0.4);
+  font-size: 18px;
+  line-height: 1;
+  flex: none;
 }
 
-.card img.shot {
-  grid-column: 1 / -1;
-  grid-row: 1;
-  width: calc(100% + 36px);
-  margin: -18px -18px 12px;
-  border-radius: 20px 20px 0 0;
-  aspect-ratio: 16/9;
-  height: auto;
+.card .addbtn.on {
+  background: var(--teal-bg);
+  color: var(--teal);
+  border: 1px solid var(--teal);
+  box-shadow: none;
 }
 
-.card img.shot ~ img,
-.card img.shot ~ .ph,
-.card img.shot ~ .body,
-.card img.shot ~ .addbtn {
-  grid-row: 2;
+.card .addbtn:active:not(.on) {
+  transform: scale(0.93);
 }
 
-.card .row {
-  padding-top: 10px;
+.card .details-btn {
+  flex: 1;
+  font: 500 13px var(--font);
+  padding: 0;
+  min-height: 44px;
+  border: 0;
+  background: none;
+  color: var(--teal);
+  text-align: left;
+  border-radius: 0;
+}
+
+.card .details-btn:hover {
+  color: var(--text);
+  background: var(--panel);
+}
+
+.card .fav-btn {
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  min-width: 44px;
+  border-radius: 50%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--mute);
+  font-size: 18px;
+  line-height: 1;
+  flex: none;
+}
+
+.card .fav-btn:hover {
+  color: var(--text);
+  background: var(--panel);
+}
+
+.card .fav-btn.on {
+  color: var(--red);
+}
+
+@media (max-width: 1180px) {
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .count { display: none; }
+}
+
+@media (max-width: 768px) {
+  .grid { grid-template-columns: minmax(0, 1fr); }
+  .count { display: none; }
+}
+
+@media (max-width: 700px) {
+  .filters { flex-wrap: wrap; }
+  .cats { flex: 1 1 100%; }
+  .filters select { flex: 1; min-width: 0; }
+}
+
+@media (max-width: 520px) {
+  .grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 420px) {
+  .pager { gap: 4px; }
+  .pager button { min-width: 40px; padding: 0 6px; }
+}
+
+@media(prefers-reduced-motion:reduce){
+  .card-header img { transition: none; }
+  .card { transition: none; }
+  .card:hover .card-header img { transform: none; }
 }
 
 .card .row button {
