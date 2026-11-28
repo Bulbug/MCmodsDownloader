@@ -1,7 +1,7 @@
 {
   "name": "div-modpack-builder",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "description": "DIV Modpack Builder - Search and download Minecraft mods from Modrinth",
   "author": {
