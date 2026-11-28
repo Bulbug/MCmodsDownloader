@@ -404,8 +404,9 @@ aside.pack.open{display:block}
 }
 
 .app-main {
-  flex: 1;
   min-width: 0;
+  max-width: 900px;
+  margin: 0 auto;
 }
 
 .content-header {
