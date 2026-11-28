@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { Check, AlertTriangle, Info } from 'lucide-react'
+import { Check, AlertTriangle, Info, X } from 'lucide-react'
 
 const TYPE_ICONS = {
   success: <Check size={14} strokeWidth={2.5} />,
@@ -54,7 +54,7 @@ export default function ToastContainer({ toasts = [], onDismiss }) {
         >
           <div className="toast-icon">{TYPE_ICONS[t.type] || TYPE_ICONS.info}</div>
           <div className="toast-body">{t.msg}</div>
-          <button className="toast-close" aria-label="Dismiss" onClick={() => handleDismiss(t.id)}>✕</button>
+          <button className="toast-close" aria-label="Dismiss" onClick={() => handleDismiss(t.id)}><X size={12} strokeWidth={2} /></button>
           <div className="toast-progress">
             <div className="toast-progress-fill" />
           </div>

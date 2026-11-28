@@ -1,5 +1,6 @@
-import React from 'react';
-import './PackPanel.css';
+import { useEffect, useRef } from 'react'
+import { X, Loader2, RefreshCw } from 'lucide-react'
+import './PackPanel.css'
 
 const PackPanel = ({
   open,
@@ -14,6 +15,7 @@ const PackPanel = ({
   installToLauncher,
   exportZip,
   cancelDownload,
+  onRetryFailed,
   clearSelection,
   copyLink,
   onClose,
@@ -38,7 +40,7 @@ const PackPanel = ({
           <h2>My pack</h2>
           <span className="badge big">{selected.length}</span>
           <button className="icon" aria-label="Close pack" onClick={onClose}>
-            ✕
+            <X size={16} strokeWidth={2} />
           </button>
         </div>
 
@@ -51,7 +53,7 @@ const PackPanel = ({
         </button>
 
         {planBusy && (
-          <p><span className="spin" aria-hidden="true">⟳</span> Resolving dependencies…</p>
+          <p className="resolving" role="status" aria-live="polite"><Loader2 className="spin" size={16} /> Resolving dependencies…</p>
         )}
 
         {plan.length > 0 && (
@@ -110,7 +112,7 @@ const PackPanel = ({
                 : dl.note || `${dl.cancelled ? 'Cancelled. ' : ''}${dl.done}/${dl.total} downloaded`}
             </small>
             {dl.failed?.length && !dl.running && (
-              <button className="ghost wide" onClick={onClose}>
+              <button className="ghost wide" onClick={onRetryFailed}>
                 Retry failed
               </button>
             )}

@@ -81,6 +81,7 @@ export default function App() {
   const searchRef = useRef(null)
   const convAbort = useRef(null)
   const [searchHist, setSearchHist] = useState([])
+const [showHist, setShowHist] = useState(false)
 const [toasts, setToasts] = useState([])
 
   useEffect(() => {
@@ -204,6 +205,13 @@ const [toasts, setToasts] = useState([])
   const toast = (msg, type = 'info', dur = 4000) => {
     const id = Date.now()
     setToasts((t) => [...t, { id, msg, type, dur }])
+  }
+
+  const clearHistory = () => {
+    if (!searchHist.length) return
+    setSearchHist([])
+    setShowHist(false)
+    toast('Search history cleared', 'info', 2500)
   }
 
   const retryFailed = () => {
@@ -481,7 +489,23 @@ const [toasts, setToasts] = useState([])
           <div className="brand" title="DIV Modpack Builder"><svg className="logo" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3 28 9.5 16 16 4 9.5z" fill="var(--copper)"/><path d="M16 16v13L4 22.5v-13z" fill="var(--teal)" opacity=".85"/><path d="M16 16v13l12-6.5v-13z" fill="var(--teal)" opacity=".5"/></svg><span><b>DIV</b></span></div>
         </div>
         <div className="header-center">
-          <label className="search"><Search size={18} /><input ref={searchRef} placeholder={`Search ${T[type].label.toLowerCase()} for Minecraft ${version}`} aria-label="Search" value={query} onChange={(e) => { setQuery(e.target.value); if (view !== 'browse') setView('browse') }} /><kbd aria-hidden="true">/</kbd></label>
+          <label className="search" onClick={() => setShowHist(showHist ? false : !!searchHist.length)}>
+            <Search size={18} />
+            <input ref={searchRef} placeholder={`Search ${T[type].label.toLowerCase()} for Minecraft ${version}`} aria-label="Search" value={query} onChange={(e) => { setQuery(e.target.value); if (view !== 'browse') setView('browse'); setShowHist(false) }} onFocus={() => setShowHist(!!searchHist.length)} onBlur={() => setShowHist(false)} /><kbd aria-hidden="true">/</kbd>
+            {searchHist.length && showHist && (
+              <div className="search-hist">
+                <div className="hist-header"><b>Recent searches</b><button className="icon" aria-label="Clear history" onClick={clearHistory}><Trash2 size={14} /></button></div>
+                {searchHist.map((s) => (
+                  <div key={s.query} className="hist-item" onClick={() => { setQuery(s.query); setVersion(s.version || version); setLoader(s.loader || loader); setType(s.type || type); setView('browse'); setShowHist(false) }}>
+                    <b>{s.query}</b>
+                    <small>{s.version} · {s.loader || s.type}</small>
+                    <button className="remove" aria-label={`Remove "${s.query}"`} onClick={(e) => { e.stopPropagation(); setSearchHist((h) => h.filter((x) => x.query !== s.query)); toast('Removed from history', 'info', 2000) }}>✕</button>
+                  </div>
+                ))}
+                {searchHist.length === 0 && <div className="hist-empty">No recent searches</div>}
+              </div>
+            )}
+          </label>
         </div>
         <div className="header-right">
           <button className="icon" aria-label="Toggle theme" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}</button>
@@ -525,7 +549,7 @@ const [toasts, setToasts] = useState([])
                     <article key={h.project_id} className={'card' + (on ? ' picked' : '')} role="listitem">
                       {h.featured_gallery && <img className="shot" src={h.featured_gallery} alt="" loading="lazy" />}
                       <div className="card-body">
-                        <div className="top-row" style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.5rem' }}>
+                        <div className="top-row">
                           {h.icon_url ? <img className="card-icon" src={h.icon_url} alt="" loading="lazy" /> : <div className="card-ph" aria-hidden="true"><Package size={22} /></div>}
                           <div className="info" style={{ minWidth: 0 }}>
                             <h3>{h.title}</h3>
@@ -678,6 +702,7 @@ const [toasts, setToasts] = useState([])
           installToLauncher={installToLauncher}
           exportZip={exportZip}
           cancelDownload={() => cancel.current?.abort()}
+          onRetryFailed={retryFailed}
           clearSelection={() => confirm('Clear all selected mods?') && setSelected([])}
           copyLink={copyLink}
         />
