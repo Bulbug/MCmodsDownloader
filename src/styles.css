@@ -116,7 +116,7 @@ header .search kbd{font:500 12px var(--mono,ui-monospace,monospace);color:var(--
 .sections button{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 16px;border-radius:99px;border:0;background:transparent;color:var(--mute);white-space:nowrap}
 .sections button.active{background:var(--text);color:var(--bg);font-weight:600}
 .sections .badge{margin-left:0;background:var(--panel2);color:var(--text)}
-main{display:block;max-width:1360px;margin:0 auto;padding:28px clamp(16px,3vw,40px);box-sizing:border-box}
+main{display:block;max-width:1360px;margin:0 auto;padding:0;box-sizing:border-box}
 
 /* --- engagement & motion --- */
 :root{--transition:220ms cubic-bezier(0.4,0,0.2,1)}
@@ -227,7 +227,13 @@ aside.pack.open{display:block}
 
 .header-center {
   flex: 1;
-  max-width: 600px;
+  max-width: 700px;
+}
+
+.header-center .search {
+  width: 100%;
+  display: flex;
+  justify-content: center;
 }
 
 .header-right {
@@ -241,6 +247,13 @@ aside.pack.open{display:block}
   margin: 1.5rem auto 0;
   padding: 0 1.5rem;
   box-sizing: border-box;
+}
+
+.app-main {
+  flex: 1;
+  min-width: 0;
+  max-width: 900px;
+  margin: 0 auto;
 }
 
 .sidebar {
