@@ -73,18 +73,29 @@ jobs:
       - name: Build Electron apps
         run: npx electron-builder --linux --win --publish=never
 
+      - name: Extract release notes from CHANGELOG.md
+        id: changelog
+        run: |
+          VERSION="v${{ steps.version.outputs.VERSION }}"
+          awk "/^## \[?${VERSION}\]?/ {p=1} p && /^## / {if (!started) {started=1} else exit} p" CHANGELOG.md > /tmp/release_notes.md || true
+          NOTES=$(cat /tmp/release_notes.md)
+          NOTES="${NOTES//'%'/'%25'}"
+          NOTES="${NOTES//$'\n'/'%0A'}"
+          NOTES="${NOTES//$'\r'/'%0D'}"
+          echo "notes=${NOTES}" >> $GITHUB_OUTPUT
+
       - name: Create GitHub Release
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.version.outputs.VERSION }}
           name: Release v${{ steps.version.outputs.VERSION }}
+          body: ${{ steps.changelog.outputs.notes }}
           draft: false
           prerelease: false
           files: |
             dist-electron/*.AppImage
             dist-electron/*.deb
             dist-electron/*.exe
-          generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
