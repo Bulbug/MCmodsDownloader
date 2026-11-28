@@ -523,7 +523,7 @@ const [toasts, setToasts] = useState([])
                   const on = selected.some((x) => x.id === h.project_id)
                   return (
                     <article key={h.project_id} className={'card' + (on ? ' picked' : '')} role="listitem">
-                      {type !== 'mod' && h.featured_gallery && <img className="shot" src={h.featured_gallery} alt="" loading="lazy" />}
+                      {h.featured_gallery && <img className="shot" src={h.featured_gallery} alt="" loading="lazy" />}
                       {h.icon_url ? <img src={h.icon_url} alt="" width="56" height="56" loading="lazy" /> : <div className="ph" aria-hidden="true"><Package size={22} /></div>}
                       <div className="body">
                         <h3>{h.title}</h3>
