@@ -709,27 +709,31 @@ const [toasts, setToasts] = useState([])
       </div>
       {(selected.length > 0 || dl) && (
         <div className="dock" role="region" aria-label="Your pack">
-          <div className="stack" aria-hidden="true">
-            {plan.slice(0, 5).map((p) => p.icon ? <img key={p.id} src={p.icon} alt="" width="36" height="36" /> : <span key={p.id} className="ph" />)}
-            {plan.length > 5 && <span className="more">+{plan.length - 5}</span>}
+          <div className="dock-left" aria-hidden="true">
+            <div className="stack">
+              {plan.slice(0, 5).map((p) => p.icon ? <img key={p.id} src={p.icon} alt="" width="36" height="36" /> : <span key={p.id} className="ph" />)}
+              {plan.length > 5 && <span className="more">+{plan.length - 5}</span>}
+            </div>
+            <div className="dtxt">
+              <b>{ready.length} files · {(ready.reduce((n, p) => n + (p.file.size || 0), 0) / 1048576).toFixed(1)} MB</b>
+              <small className={broken.length ? 'bad' : ''}>{dl?.running ? `${dl.stage || dl.current} (${dl.done}/${dl.total})` : broken.length ? `${broken.length} incompatible` : planBusy ? 'Resolving dependencies…' : ready.length ? 'Dependencies resolved' : 'Checking…'}</small>
+            </div>
           </div>
-          <div className="dtxt">
-            <b>{ready.length} files · {(ready.reduce((n, p) => n + (p.file.size || 0), 0) / 1048576).toFixed(1)} MB</b>
-            <small className={broken.length ? 'bad' : ''}>{dl?.running ? `${dl.stage || dl.current} (${dl.done}/${dl.total})` : broken.length ? `${broken.length} incompatible` : planBusy ? 'Resolving dependencies…' : ready.length ? 'Dependencies resolved' : 'Checking…'}</small>
+          <button className="ghost dock-toggle" aria-expanded={panel} aria-controls="pack-panel" onClick={() => setPanel(!panel)}>{panel ? 'Hide pack' : 'View pack'}</button>
+          <div className="dock-right">
+            {dl?.running
+              ? <button onClick={() => cancel.current?.abort()}>Cancel</button>
+              : (
+                <>
+                  {launcherFolder ? (
+                    <button className="primary" disabled={!canExport} onClick={installToLauncher}><Download size={16} /> Install to Launcher</button>
+                  ) : (
+                    <button className="primary" disabled={!canExport} onClick={() => exportZip()}><Download size={16} /> Download ZIP</button>
+                  )}
+                </>
+              )}
+            {dl?.running && <progress className="dprog" value={dl.done} max={dl.total || 1} aria-label="Download progress" />}
           </div>
-          <button className="ghost" aria-expanded={panel} aria-controls="pack-panel" onClick={() => setPanel(!panel)}>{panel ? 'Hide pack' : 'View pack'}</button>
-          {dl?.running
-            ? <button onClick={() => cancel.current?.abort()}>Cancel</button>
-            : (
-              <>
-                {launcherFolder ? (
-                  <button className="primary" disabled={!canExport} onClick={installToLauncher}><Download size={16} /> Install to Launcher</button>
-                ) : (
-                  <button className="primary" disabled={!canExport} onClick={() => exportZip()}><Download size={16} /> Download ZIP</button>
-                )}
-              </>
-            )}
-          {dl?.running && <progress className="dprog" value={dl.done} max={dl.total || 1} aria-label="Download progress" />}
         </div>
       )}
       {detail && <Details item={detail} version={version} loader={typeOf(detail.type) === 'plugin' ? ploader : loader} onClose={() => setDetail(null)} onBase={(base) => { setNote('Modpack base imported.'); setVersion(detail.version); setDetail(null); }} />}

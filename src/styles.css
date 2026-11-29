@@ -273,9 +273,9 @@ select:hover:not(:disabled) {
   flex-wrap: wrap;
   align-items: center;
   gap: 14px;
-  max-width: 1360px;
-  margin: 20px auto 0;
-  padding: 0 clamp(16px, 3vw, 40px);
+  width: 100%;
+  margin: 0;
+  padding: 16px 24px;
   box-sizing: border-box;
   min-height: 0;
 }
@@ -289,16 +289,16 @@ select:hover:not(:disabled) {
 
 .header-center {
   flex: 1;
-  max-width: 700px;
+  max-width: none;
   justify-content: center;
 }
 
 .brand {
-  margin-right: 4px;
+  margin-right: 12px;
   display: flex;
   align-items: center;
   gap: 10px;
-  font: 700 19px/1 var(--display);
+  font: 700 21px/1 var(--display);
   letter-spacing: -0.02em;
 }
 
@@ -308,8 +308,8 @@ select:hover:not(:disabled) {
 }
 
 .logo {
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   flex: none;
 }
 
@@ -318,11 +318,11 @@ select:hover:not(:disabled) {
   align-items: center;
   gap: 10px;
   flex: 1;
-  min-width: 220px;
-  min-height: 52px;
+  min-width: 260px;
+  min-height: 56px;
   margin: 0;
   border-radius: 99px;
-  padding: 0 20px;
+  padding: 0 24px;
   background: var(--glass);
   border: 1px solid var(--line);
 }
@@ -339,7 +339,7 @@ select:hover:not(:disabled) {
   background: transparent;
   padding: 0;
   outline: none;
-  font-size: 16px;
+  font-size: 17px;
   color: inherit;
 }
 
@@ -478,9 +478,9 @@ select:hover:not(:disabled) {
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
-  max-width: 1360px;
-  margin: 28px auto 0;
-  padding: 0 clamp(16px, 3vw, 40px);
+  width: 100%;
+  margin: 24px 0 0;
+  padding: 0 24px;
   overflow-x: auto;
   scrollbar-width: none;
   box-sizing: border-box;
@@ -497,14 +497,14 @@ select:hover:not(:disabled) {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-width: 112px;
-  min-height: 72px;
-  padding: 12px 16px;
-  border-radius: 18px;
+  min-width: 128px;
+  min-height: 84px;
+  padding: 14px 18px;
+  border-radius: 20px;
   border: 1px solid var(--line);
   background: var(--glass);
   color: var(--mute);
-  font: 500 14px var(--font);
+  font: 500 15px var(--font);
   white-space: nowrap;
   transition: all var(--transition-base);
   cursor: pointer;
@@ -513,7 +513,7 @@ select:hover:not(:disabled) {
 .tile:hover {
   color: var(--text);
   border-color: var(--mute);
-  transform: translateY(-2px);
+  transform: translateY(-3px);
 }
 
 .tile:active {
@@ -525,31 +525,31 @@ select:hover:not(:disabled) {
   background: linear-gradient(160deg, rgba(106, 72, 245, 0.32), rgba(74, 92, 232, 0.12));
   color: var(--text);
   font-weight: 600;
-  transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(106, 72, 245, 0.15);
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(106, 72, 245, 0.18);
 }
 
 /* --- Layout --- */
 .app-body {
   display: flex;
   gap: 1.5rem;
-  max-width: 1360px;
-  margin: 1.5rem auto 0;
-  padding: 0 1.5rem;
+  width: 100%;
+  margin: 0;
+  padding: 0 24px;
   box-sizing: border-box;
 }
 
 .app-main {
   flex: 1;
   min-width: 0;
-  max-width: 900px;
-  margin: 0 auto;
+  max-width: none;
+  margin: 0;
 }
 
 main {
   display: block;
-  max-width: 1360px;
-  margin: 0 auto;
+  width: 100%;
+  margin: 0;
   padding: 0;
   box-sizing: border-box;
 }
@@ -565,6 +565,7 @@ main {
   gap: 0.75rem;
   margin-bottom: 1.5rem;
   flex-wrap: wrap;
+  width: 100%;
 }
 
 .cats {
@@ -1435,21 +1436,20 @@ aside .primary.wide {
 /* --- Pack Panel --- */
 .pack-panel {
   position: fixed;
-  right: max(16px, calc((100vw - 1360px) / 2 + 16px));
-  left: auto;
-  bottom: 104px;
-  top: auto;
+  top: 0;
+  right: 0;
+  bottom: 0;
   z-index: 7;
-  width: 400px;
-  max-height: calc(100dvh - 130px);
+  width: 480px;
+  max-width: none;
   overflow: auto;
   display: none;
   box-sizing: border-box;
-  padding: 22px;
-  border-radius: 24px;
+  padding: 28px 32px;
+  border-radius: 0;
   background: linear-gradient(180deg, var(--panel2), var(--panel));
-  border: 1px solid var(--line);
-  box-shadow: var(--shadow);
+  border-left: 1px solid var(--line);
+  box-shadow: -4px 0 24px rgba(0, 0, 0, 0.4);
   transition: transform var(--transition-slow), visibility 0s var(--transition-slow);
 }
 
@@ -1678,16 +1678,18 @@ aside .primary.wide {
 /* --- Bottom Dock --- */
 .dock {
   position: fixed;
-  left: 50%;
-  transform: translateX(-50%);
+  left: 0;
+  right: 0;
   bottom: 24px;
   z-index: 6;
-  width: min(820px, calc(100% - 32px));
+  width: 100%;
+  max-width: none;
+  padding: 0 24px;
   box-sizing: border-box;
   display: flex;
   align-items: center;
-  gap: 16px;
-  padding: 12px 14px 12px 20px;
+  justify-content: space-between;
+  gap: 24px;
   border-radius: 26px;
   background: color-mix(in srgb, var(--panel) 94%, transparent);
   backdrop-filter: blur(14px);
@@ -1699,11 +1701,11 @@ aside .primary.wide {
 @keyframes dock-slide-up {
   from {
     opacity: 0;
-    transform: translateX(-50%) translateY(20px);
+    transform: translateY(20px);
   }
   to {
     opacity: 1;
-    transform: translateX(-50%) translateY(0);
+    transform: translateY(0);
   }
 }
 
@@ -1757,6 +1759,28 @@ aside .primary.wide {
 
 .dtxt small.bad {
   color: var(--red);
+}
+
+.dock-left,
+.dock-right {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.dock-left {
+  flex: 1;
+  min-width: 0;
+}
+
+.dock-right {
+  flex-shrink: 0;
+  gap: 12px;
+}
+
+.dock-toggle {
+  flex: none;
+  white-space: nowrap;
 }
 
 .dock button {
@@ -2082,21 +2106,26 @@ aside .primary.wide {
   }
 
   .dock {
-    left: 12px;
-    right: 12px;
-    width: auto;
-    transform: none;
     bottom: calc(12px + env(safe-area-inset-bottom));
-    padding: 10px 10px 10px 16px;
-    gap: 10px;
+    padding: 10px 16px;
+    gap: 16px;
     border-radius: 24px;
+    left: 0;
+    right: 0;
+    width: auto;
+    max-width: none;
+  }
+
+  .dock-left {
+    flex: 1;
+    min-width: 0;
   }
 
   .dock .stack {
     display: none;
   }
 
-  .dock .ghost {
+  .dock-toggle {
     padding: 0 14px;
   }
 
