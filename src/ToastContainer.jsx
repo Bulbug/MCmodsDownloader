@@ -52,9 +52,11 @@ export default function ToastContainer({ toasts = [], onDismiss }) {
           role="alert"
           aria-label={t.msg}
         >
-          <div className="toast-icon">{TYPE_ICONS[t.type] || TYPE_ICONS.info}</div>
-          <div className="toast-body">{t.msg}</div>
-          <button className="toast-close" aria-label="Dismiss" onClick={() => handleDismiss(t.id)}><X size={12} strokeWidth={2} /></button>
+          <div className="toast-content">
+            <div className="toast-icon">{TYPE_ICONS[t.type] || TYPE_ICONS.info}</div>
+            <div className="toast-body">{t.msg}</div>
+            <button className="toast-close" aria-label="Dismiss" onClick={() => handleDismiss(t.id)}><X size={12} strokeWidth={2} /></button>
+          </div>
           <div className="toast-progress">
             <div className="toast-progress-fill" />
           </div>
