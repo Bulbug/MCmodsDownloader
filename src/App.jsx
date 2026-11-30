@@ -768,6 +768,7 @@ const [toasts, setToasts] = useState([])
           cancelDownload={() => cancel.current?.abort()}
           onRetryFailed={retryFailed}
           clearSelection={() => confirm('Clear all selected mods?') && setSelected([])}
+          removeFromSelection={(id) => setSelected((s) => s.filter((x) => x.id !== id))}
           copyLink={copyLink}
         />
       </div>

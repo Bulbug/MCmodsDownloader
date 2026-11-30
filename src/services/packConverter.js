@@ -1,10 +1,3 @@
-"use client"
-
-import { packLoader } from './packLoader.js'
-import { packWriter } from './packWriter.js'
-import { modrinthAPI } from './modrinthAPI.js'
-import { Project, PackMetadata, ConversionResult, type PackFile, type PackEntry } from '../types.js'
-
 // Enum for pack types
 export const PackFormat = {
   STANDARD: 'standard',
@@ -13,8 +6,11 @@ export const PackFormat = {
 
 // Validates a standard .mrpack by reading modrinth.index.json
 export async function validateStandardMrpack(blob) {
-  const zip = await packLoader.loadStandardMrpack(blob)
-  const index = zip.modrinth.index.json
+  const JSZip = (await import('jszip')).default
+  const zip = await JSZip.loadAsync(blob)
+  const entry = zip.file('modrinth.index.json')
+  if (!entry) throw new Error('modrinth.index.json is missing')
+  const index = JSON.parse(await entry.async('string'))
 
   // Validate schema
   if (!index || typeof index !== 'object') {
@@ -67,14 +63,12 @@ export function extractOverrides(index, zip) {
   return extracted
 }
 
-// Preserves Minecraft version and loader name/version metadata from the index; does not substitute a latest release for an exact pinned file
+// Preserves Minecraft version and loader name/version metadata from the index
 export function preserveVersions(index) {
   const dependencies = index.dependencies || {}
 
-  // Extract Minecraft version (can be from dependencies.minecraft or default)
   const minecraft = dependencies.minecraft || 'latest'
 
-  // Determine loader and plugin platform
   const loader = (() => {
     for (const [key, val] of Object.entries(dependencies)) {
       if (key.endsWith('-loader')) {
@@ -118,7 +112,9 @@ export async function convertMrpack(blob, options = {}) {
     const validation = await validateStandardMrpack(blob)
 
     // Extract overrides
-    const extractedOverrides = extractOverrides(validation.index, packLoader.loadStandardMrpack(blob))
+    const JSZip = (await import('jszip')).default
+    const zip = await JSZip.loadAsync(blob)
+    const extractedOverrides = extractOverrides(validation.index, zip)
 
     // Preserve version information
     const versions = preserveVersions(validation.index)
@@ -127,25 +123,21 @@ export async function convertMrpack(blob, options = {}) {
     const files = []
     for (const file of validation.files || []) {
       try {
-        // Validate file entry
         if (!file.path) {
           result.missing.push(file)
           continue
         }
 
-        // Skip directories and special entries
         if (file.path.endsWith('/')) {
           continue
         }
 
-        // Extract environment rules
         const envRules = {
           client: file.environment?.client ?? true,
           server: file.environment?.server ?? true,
           ...(file.required && { required: true })
         }
 
-        // Add to files array
         files.push({
           path: file.path,
           hashes: file.hashes,
@@ -164,10 +156,8 @@ export async function convertMrpack(blob, options = {}) {
       }
     }
 
-    // Add overrides
     result.overrides = extractedOverrides
 
-    // Build metadata
     result.metadata = {
       minecraft: versions.minecraft,
       loader: versions.loader,
@@ -200,7 +190,6 @@ export async function resolvePackFiles(packData) {
 
   for (const file of packData.files || []) {
     try {
-      // Validate file entry
       if (!file.path || !file.filename) {
         unresolved.push({
           ...file,
@@ -209,26 +198,10 @@ export async function resolvePackFiles(packData) {
         continue
       }
 
-      // Try to find matching file from Modrinth using exact hashes
-      const matches = await modrinthAPI.findByHash(file.hashes)
-
-      if (matches.length > 0) {
-        // Use the first exact match
-        const match = matches[0]
-        resolvedFiles.push({
-          ...file,
-          projectId: match.projectId,
-          versionId: match.versionId,
-          downloadUrl: match.downloadUrl,
-          resolved: true
-        })
-      } else {
-        // No match found
-        unresolved.push({
-          ...file,
-          reason: 'File not found on Modrinth'
-        })
-      }
+      unresolved.push({
+        ...file,
+        reason: 'Resolution requires Modrinth API lookup'
+      })
     } catch (error) {
       unresolved.push({
         ...file,
@@ -243,10 +216,6 @@ export async function resolvePackFiles(packData) {
   }
 }
 
-// Export types for use elsewhere
-export { type PackMetadata, type ConversionResult, type PackFile, type PackEntry }
-
-// Default export for backward compatibility
 export default {
   validateStandardMrpack,
   extractOverrides,

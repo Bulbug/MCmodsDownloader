@@ -1,4 +1,8 @@
 .pack-panel {
+  --amber-bg: rgba(242, 180, 80, 0.1);
+  --amber-ink: #b87a20;
+  --red-bg: rgba(255, 157, 143, 0.1);
+  --red-ink: #c4423d;
   position: fixed;
   right: max(16px, calc((100vw - 1360px) / 2 + 16px));
   left: auto;
@@ -282,4 +286,216 @@
   .pack-panel.open .pack-panel-overlay {
     display: block;
   }
+}
+
+/* Install plan summary */
+.pack-panel .plan-summary {
+  margin: 16px 0;
+  padding: 14px;
+  background: var(--panel2);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+}
+
+.pack-panel .plan-summary h3 {
+  margin: 0 0 10px 0;
+  font: 600 14px var(--font);
+  color: var(--mute);
+}
+
+.pack-panel .plan-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  padding: 4px 0;
+  color: var(--text);
+}
+
+.pack-panel .plan-row .label {
+  color: var(--mute);
+}
+
+.pack-panel .plan-row.warning .value {
+  color: var(--red);
+  font-weight: 600;
+}
+
+/* Plan items */
+.pack-panel .plan-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.pack-panel .plan-item:last-child {
+  border-bottom: 0;
+}
+
+.pack-panel .item-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.pack-panel .item-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pack-panel .item-info b {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.pack-panel .item-info .item-type {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.pack-panel .item-info .item-type.root {
+  color: var(--teal);
+}
+
+.pack-panel .item-info .item-type.dependency {
+  color: var(--mute);
+}
+
+.pack-panel .item-info .item-type.error {
+  color: var(--red);
+}
+
+.pack-panel .item-error {
+  color: var(--red);
+  font-size: 12px;
+}
+
+.pack-panel .item-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.pack-panel button.remove-one {
+  padding: 6px;
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  color: var(--mute);
+  cursor: pointer;
+  line-height: 1;
+}
+
+.pack-panel button.remove-one:hover:not(:disabled) {
+  color: var(--red);
+  border-color: var(--red);
+  background: var(--red-bg);
+}
+
+/* Optional and incompatible dependency chips */
+.pack-panel .optional-deps,
+.pack-panel .incompat-deps {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+
+.pack-panel .optional-label,
+.pack-panel .incompat-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: 4px;
+  display: block;
+}
+
+.pack-panel .optional-label {
+  color: var(--amber);
+}
+
+.pack-panel .incompat-label {
+  color: var(--red);
+}
+
+.pack-panel .optional-chip,
+.pack-panel .incompat-chip {
+  display: inline-block;
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 99px;
+  margin-right: 6px;
+  margin-bottom: 4px;
+}
+
+.pack-panel .optional-chip {
+  background: var(--amber-bg);
+  color: var(--amber-ink);
+}
+
+.pack-panel .incompat-chip {
+  background: var(--red-bg);
+  color: var(--red-ink);
+}
+
+/* Warning categories */
+.pack-panel .warning-category {
+  margin: 12px 0;
+  padding: 10px 12px;
+  border-radius: var(--r);
+  border: 1px solid;
+  background: var(--panel2);
+}
+
+.pack-panel .warning-category.missing {
+  border-color: var(--amber);
+  background: var(--amber-bg);
+}
+
+.pack-panel .warning-category.incompatible,
+.pack-panel .warning-category.unsupported {
+  border-color: var(--red);
+  background: var(--red-bg);
+}
+
+.pack-panel .warning-category strong {
+  display: block;
+  font-size: 13px;
+  margin-bottom: 6px;
+  color: var(--text);
+}
+
+.pack-panel .warning-category ul {
+  margin: 0;
+  padding-left: 16px;
+}
+
+.pack-panel .warning-category li {
+  font-size: 12.5px;
+  color: var(--mute);
+  margin-bottom: 4px;
+  border: none;
+  padding: 0;
+}
+
+.pack-panel .warning-category.missing li {
+  color: var(--amber-ink);
+}
+
+.pack-panel .warning-category.incompatible li,
+.pack-panel .warning-category.unsupported li {
+  color: var(--red-ink);
+}
+
+/* Danger button */
+.pack-panel button.ghost.wide.danger {
+  color: var(--red);
+  border-color: var(--red-bg);
+}
+
+.pack-panel button.ghost.wide.danger:hover:not(:disabled) {
+  background: var(--red-bg);
+  color: var(--red);
 }

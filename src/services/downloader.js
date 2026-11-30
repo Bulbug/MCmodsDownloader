@@ -211,8 +211,8 @@ export function createDownloadService(config = {}) {
         }
 
         // Concatenate chunks into a single Uint8Array (browser-compatible, no Node Buffer dependency)
-        const totalLength = chunks.reduce((sum, c) => sum + c.byteLength, 0)
-        const buffer = new Uint8Array(totalLength)
+        const bodyLength = chunks.reduce((sum, c) => sum + c.byteLength, 0)
+        const buffer = new Uint8Array(bodyLength)
         let offset = 0
         for (const chunk of chunks) {
           buffer.set(chunk, offset)
