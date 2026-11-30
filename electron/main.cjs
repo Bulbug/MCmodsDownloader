@@ -1,6 +1,10 @@
-const { app, BrowserWindow, ipcMain, dialog } = require('electron')
-const path = require('node:path')
-const fs = require('node:fs')
+import { app, BrowserWindow, ipcMain, dialog } from 'electron'
+import { fileURLToPath } from 'url';
+import path from 'node:path'
+import fs from 'node:fs'
+
+const __filename = fileURLToPath(import.meta.url)
+const __dirname = path.dirname(__filename)
 
 let mainWindow = null
 const CONFIG_PATH = path.join(app.getPath('userData'), 'config.json')
@@ -93,7 +97,7 @@ function showMessageBox(message, options) {
 }
 
 function createWindow() {
-  const iconPath = path.join(__dirname, '../src/assets/icon.png')
+  const iconPath = path.join(path.dirname(fileURLToPath(import.meta.url)), '../src/assets/icon.png')
   const icon = fs.existsSync(iconPath) ? iconPath : undefined
 
   mainWindow = new BrowserWindow({
@@ -104,7 +108,7 @@ function createWindow() {
     title: 'DIV Modpack Builder',
     ...(icon && { icon }),
     webPreferences: {
-      preload: path.join(__dirname, 'preload.js'),
+      preload: path.join(__dirname, 'preload.mjs'),
       contextIsolation: true,
       nodeIntegration: false,
       enableRemoteModule: false

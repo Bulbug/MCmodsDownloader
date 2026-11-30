@@ -6,6 +6,7 @@ import Sidebar from './Sidebar.jsx'
 import PackPanel from './PackPanel.jsx'
 import ToastContainer from './ToastContainer.jsx'
 import { gameVersions, search, resolve, mrpackToMods, j, versionsPath } from './api.js'
+import { convertMrpack } from './services/packConverter.js'
 import { TYPES, T, typeOf, PLUGIN_LOADERS, PLUGIN_NAMES, CATS } from './types.js'
 
 const LOADERS = ['fabric', 'forge', 'neoforge', 'quilt']
@@ -170,7 +171,7 @@ const [toasts, setToasts] = useState([])
   const toggleLog = (h) => {
     const on = selected.some((x) => x.id === h.project_id)
     toggle(h)
-    toast(on ? 'Removed from pack' : 'Added to pack', on ? 'info' : 'success', 2500)
+    toast(on ? 'Removed from pack' : 'Added to pack', on ? 'info' : 'success', 1200)
   }
   const broken = plan.filter((p) => p.error)
   const ready = plan.filter((p) => p.file)
@@ -399,7 +400,7 @@ const [toasts, setToasts] = useState([])
     const side = convSide
     setConv({ running: true, name: file.name, stage: 'Reading pack…', done: 0, total: 0, failed: [] })
     try {
-      const { d, missing } = await readMrpack(file)
+      const { d, missing } = await readMrpack(file); const conversion = await convertMrpack(file)
       const v = validPack(d)
       const list = v.m
       setConv((c) => ({ ...c, stage: 'Downloading files…', total: list.length }))

@@ -12,11 +12,11 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "electron:dev": "electron ./electron/main.js",
+    "electron:dev": "electron ./electron/main.mjs",
     "electron:build": "npm run build && electron-builder",
     "release": "standard-version"
   },
-  "main": "./electron/main.js",
+  "main": "./electron/main.mjs",
   "homepage": "https://github.com/Bulbug/MCmodsDownloader",
   "dependencies": {
     "bluebird": "3.7.2",
