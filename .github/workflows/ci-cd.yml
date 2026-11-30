@@ -28,11 +28,17 @@ permissions:
   pull-requests: write
 
 jobs:
-  build-and-release:
+  build:
+    name: Build (${{ matrix.os }})
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -45,20 +51,59 @@ jobs:
           node-version: '22'
           cache: 'npm'
           cache-dependency-path: package-lock.json
-      - name: Install wine for Windows build
-        run: |
-          sudo apt-get update
-          sudo dpkg --add-architecture i386
-          sudo apt-get update
-          sudo apt-get install -y wine64 wine32:i386
 
       - name: Install dependencies
         run: npm ci
 
       - name: Build web assets
         run: npm run build
+
       - name: Run tests
         run: npm test
+
+      - name: Build Electron app
+        run: |
+          if [ "${{ matrix.os }}" == "ubuntu-latest" ]; then
+            npx electron-builder --linux --publish=never
+          elif [ "${{ matrix.os }}" == "windows-latest" ]; then
+            npx electron-builder --win --publish=never
+          elif [ "${{ matrix.os }}" == "macos-latest" ]; then
+            npx electron-builder --mac --publish=never
+          fi
+
+      - name: Upload Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-artifacts-${{ matrix.os }}
+          path: |
+            dist-electron/*.AppImage
+            dist-electron/*.deb
+            dist-electron/*.exe
+            dist-electron/*.dmg
+            dist-electron/*.zip
+          if-no-files-found: ignore
+
+  release:
+    name: Create Release
+    needs: build
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: package-lock.json
 
       - name: Configure Git
         run: |
@@ -68,6 +113,7 @@ jobs:
       - name: Bump version and push tag
         if: github.event_name == 'workflow_dispatch'
         run: |
+          npm ci
           npm run release -- --release-as ${{ github.event.inputs.version_bump }}
           git push --follow-tags origin main
 
@@ -75,15 +121,12 @@ jobs:
         id: version
         run: echo "VERSION=$(node -p "require('./package.json').version")" >> $GITHUB_OUTPUT
 
-      - name: Build Electron apps
-        run: |
-          if [ "${{ matrix.os }}" == "ubuntu-latest" ]; then
-            npx electron-builder --linux --publish=never
-          elif [ "${{ matrix.os }}" == "windows-latest" ]; then
-            npx electron-builder --win --publish=never
-          elif [ "${{ matrix.os }}" == "macos-latest" ]; then
-            npx electron-builder --mac --publish=never
-          fi
+      - name: Download all build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-artifacts
+          pattern: build-artifacts-*
+          merge-multiple: true
 
       - name: Extract release notes from CHANGELOG.md
         id: changelog
@@ -97,7 +140,6 @@ jobs:
           echo "notes=${NOTES}" >> $GITHUB_OUTPUT
 
       - name: Create GitHub Release
-        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.version.outputs.VERSION }}
@@ -105,9 +147,6 @@ jobs:
           body: ${{ steps.changelog.outputs.notes }}
           draft: false
           prerelease: false
-          files: |
-            dist-electron/*.AppImage
-            dist-electron/*.deb
-            dist-electron/*.exe
+          files: release-artifacts/*
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
