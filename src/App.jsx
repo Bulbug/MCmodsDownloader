@@ -7,6 +7,7 @@ import PackPanel from './PackPanel.jsx'
 import ToastContainer from './ToastContainer.jsx'
 import { gameVersions, search, resolve, mrpackToMods, j, versionsPath } from './api.js'
 import { convertMrpack } from './services/packConverter.js'
+import { createDownloadService } from './services/downloader.js'
 import { TYPES, T, typeOf, PLUGIN_LOADERS, PLUGIN_NAMES, CATS } from './types.js'
 
 const LOADERS = ['fabric', 'forge', 'neoforge', 'quilt']
@@ -276,72 +277,134 @@ const [toasts, setToasts] = useState([])
     const list = ready
     setDl({ running: true, done: 0, total: list.length, current: 'Installing directly to launcher…', failed: [] })
 
-    let installedCount = 0
-    const failed = []
+    const downloader = createDownloadService({ concurrency: 4, overwritePolicy: 'skip' })
 
-    for (const [i, p] of list.entries()) {
-      if (ac.signal.aborted) break
-      const subDir = T[typeOf(p.type)].dir
-      const targetDir = `${launcherFolder}/${subDir}`
-      const targetPath = `${targetDir}/${safe(p.file.filename)}`
-
-      setDl((d) => ({ ...d, current: p.file.filename, done: i }))
-
-      try {
-        const r = await fetch(p.file.url, { signal: ac.signal })
-        if (!r.ok) throw new Error('HTTP ' + r.status)
-        const buf = await r.arrayBuffer()
-
-        // Write file directly via Electron IPC
-        await window.app.fsMkdir(targetDir)
-        await window.app.fsWriteFile(targetPath, Buffer.from(buf))
-        installedCount++
-      } catch (err) {
-        if (ac.signal.aborted) break
-        failed.push(p)
-      }
+    const fsApi = {
+      mkdir: (dir, opts) => window.app.fsMkdir(dir),
+      writeFile: (path, content) => window.app.fsWriteFile(path, content),
+      stat: async (path) => {
+        try {
+          const result = await window.app.fsStat(path)
+          return result
+        } catch {
+          throw new Error('Not found')
+        }
+      },
     }
 
-    if (ac.signal.aborted) {
-      setDl({ running: false, cancelled: true, done: installedCount, total: list.length, failed })
+    const files = list.map((p) => ({
+      url: p.file.url,
+      filename: safe(p.file.filename),
+      expectedHash: p.file.hashes?.sha512,
+    }))
+
+    const { results, failed: downloadFailed, completed, cancelled, totalBytesDownloaded } =
+      await downloader.downloadFiles(files, {
+        signal: ac.signal,
+        concurrency: 4,
+        onProgress: (progress) => {
+          setDl((d) => ({
+            ...d,
+            current: progress.filename,
+            done: completed,
+            bytesDownloaded: totalBytesDownloaded,
+          }))
+        },
+        onFileComplete: (result, err) => {
+          if (result) {
+            setDl((d) => ({ ...d, done: d.done + 1 }))
+          }
+        },
+      })
+
+    if (cancelled) {
+      setDl({ running: false, cancelled: true, done: completed, total: list.length, failed: downloadFailed })
       return
     }
 
-    setDl({
-      running: false,
-      done: installedCount,
-      total: list.length,
-      note: `Successfully installed ${installedCount} files directly to ${launcherFolder}!`,
-      failed
-    })
+    // Write downloaded files to disk
+    try {
+      const { written, skipped } = await downloader.writeToDisk(results, {
+        baseDir: launcherFolder,
+        subDirMapper: (result) => {
+          const p = list.find((x) => safe(x.file.filename) === result.filename)
+          return p ? T[typeOf(p.type)].dir : ''
+        },
+        overwritePolicy: 'skip',
+        fsApi,
+        signal: ac.signal,
+      })
+
+      setDl({
+        running: false,
+        done: written.length,
+        total: list.length,
+        note: `Successfully installed ${written.length} files directly to ${launcherFolder}!`,
+        failed: downloadFailed,
+        skipped: skipped.length,
+        bytesDownloaded: totalBytesDownloaded,
+      })
+    } catch (err) {
+      setDl({
+        running: false,
+        done: completed,
+        total: list.length,
+        failed: downloadFailed,
+        error: err.message,
+      })
+    }
   }
 
   async function exportZip(only) {
     const ac = (cancel.current = new AbortController())
     const snap = only && lastZip.current ? lastZip.current : { zip: new JSZip(), files: [], version, loader, ploader }
-    const { zip, files } = snap
+    const { zip } = snap
     const failed = []
     const list = only || ready
-    const before = files.length
+    const before = snap.files.length
     setDl({ running: true, done: before, total: before + list.length, current: '', failed: [] })
-    for (const [i, p] of list.entries()) {
-      if (ac.signal.aborted) break
-      setDl((d) => ({ ...d, current: p.file.filename, done: before + i }))
-      try {
-        const r = await fetch(p.file.url, { signal: ac.signal })
-        if (!r.ok) throw new Error('HTTP ' + r.status)
-        const buf = await r.arrayBuffer()
-        const want = p.file.hashes?.sha512
-        if (want && hex(await crypto.subtle.digest('SHA-512', buf)) !== want) throw new Error('Hash mismatch')
-        const name = safe(p.file.filename)
-        const dir = T[typeOf(p.type)].dir
-        zip.file(dir + '/' + name, buf)
-        files.push({ project: p.title, projectId: p.id, type: typeOf(p.type), versionId: p.version.id, url: `https://modrinth.com/${typeOf(p.type)}/${p.slug}`, file: dir + '/' + name, verified: !!want, reason: p.root ? 'selected' : 'required by ' + [...p.requiredBy].join(', ') })
-      } catch (err) { if (ac.signal.aborted) break; failed.push(p) }
+
+    const downloader = createDownloadService({ concurrency: 4, verifyHash: true })
+
+    const files = list.map((p) => ({
+      url: p.file.url,
+      filename: safe(p.file.filename),
+      expectedHash: p.file.hashes?.sha512,
+    }))
+
+    const { results, failed: downloadFailed, completed, cancelled, totalBytesDownloaded } =
+      await downloader.downloadFiles(files, {
+        signal: ac.signal,
+        concurrency: 4,
+        onProgress: (progress) => {
+          setDl((d) => ({
+            ...d,
+            current: progress.filename,
+            done: before + completed,
+            bytesDownloaded: totalBytesDownloaded,
+          }))
+        },
+      })
+
+    if (cancelled) {
+      setDl({ running: false, cancelled: true, done: before + completed, total: before + list.length, failed: downloadFailed })
+      return
     }
-    if (ac.signal.aborted) { setDl({ running: false, cancelled: true, done: files.length, total: before + list.length, failed: only || [] }); return }
+
+    // Add downloaded files to ZIP
+    for (const result of results) {
+      const p = list.find((x) => safe(x.file.filename) === result.filename)
+      if (!p) continue
+
+      const want = p.file.hashes?.sha512
+      const name = result.filename
+      const dir = T[typeOf(p.type)].dir
+      zip.file(dir + '/' + name, result.buffer)
+      snap.files.push({ project: p.title, projectId: p.id, type: typeOf(p.type), versionId: p.version.id, url: `https://modrinth.com/${typeOf(p.type)}/${p.slug}`, file: dir + '/' + name, verified: result.verified, reason: p.root ? 'selected' : 'required by ' + [...p.requiredBy].join(', ') })
+    }
+
     setDl((d) => ({ ...d, stage: 'Building ZIP…' }))
-    zip.file('manifest.json', JSON.stringify({ app: 'DIV Modpack Builder', exported: new Date().toISOString(), minecraft: snap.version, loader: snap.loader, ...(files.some((f) => f.type === 'plugin') ? { pluginPlatform: snap.ploader } : {}), mods: files, failed: failed.map((p) => p.title) }, null, 2))
+    zip.file('manifest.json', JSON.stringify({ app: 'DIV Modpack Builder', exported: new Date().toISOString(), minecraft: snap.version, loader: snap.loader, ...(snap.files.some((f) => f.type === 'plugin') ? { pluginPlatform: snap.ploader } : {}), mods: snap.files, failed: downloadFailed.map((f) => f.title) }, null, 2))
 
     // Save blob
     const blob = await zip.generateAsync({ type: 'blob' })
@@ -350,7 +413,7 @@ const [toasts, setToasts] = useState([])
     setTimeout(() => URL.revokeObjectURL(url), 10000)
 
     lastZip.current = snap
-    setDl({ running: false, done: files.length, total: files.length + failed.length, failed, retried: !!only })
+    setDl({ running: false, done: snap.files.length, total: snap.files.length + downloadFailed.length, failed: downloadFailed, retried: !!only, bytesDownloaded: totalBytesDownloaded })
   }
 
   async function copyLink() {
