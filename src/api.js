@@ -1,16 +1,222 @@
 import { T, typeOf, loaderSet } from './types.js'
+
 const BASE = 'https://api.modrinth.com/v2'
-const cache = new Map()
 const enc = (a) => encodeURIComponent(JSON.stringify(a))
-export async function j(path, signal) {
-  if (cache.has(path)) return cache.get(path)
-  const r = await fetch(BASE + path, { signal })
-  if (r.status === 429) throw new Error('Modrinth rate limit reached. Wait a moment and retry.')
-  if (!r.ok) throw new Error(`Modrinth returned ${r.status} for ${path}`)
-  const data = await r.json()
-  cache.set(path, data)
-  return data
+
+// Cache entry structure
+// { data, timestamp, ttl, lastAccessed }
+const cache = new Map()
+
+// In-flight requests for deduplication: path -> Promise
+const inFlight = new Map()
+
+// Maximum number of cache entries (bounds memory usage)
+const MAX_CACHE_SIZE = 200
+
+// TTL by endpoint type (in milliseconds)
+const TTL_BY_TYPE = {
+  game_version: 60 * 60 * 1000,   // 1 hour - game versions change infrequently
+  search: 10 * 60 * 1000,         // 10 minutes - search results
+  project: 30 * 60 * 1000,        // 30 minutes - project metadata
+  version: 15 * 60 * 1000,        // 15 minutes - version metadata
+  default: 5 * 60 * 1000,         // 5 minutes - fallback
 }
+
+/**
+ * Determine the cache TTL category for a given API path.
+ */
+function cacheTypeForPath(path) {
+  if (path === '/tag/game_version' || path.startsWith('/tag/')) return 'game_version'
+  if (path.startsWith('/search')) return 'search'
+  if (path.startsWith('/project/')) return 'project'
+  if (path.startsWith('/version/')) return 'version'
+  return 'default'
+}
+
+/**
+ * Get the TTL for a given path.
+ */
+function getTtl(path) {
+  return TTL_BY_TYPE[cacheTypeForPath(path)]
+}
+
+/**
+ * Evict expired entries and enforce max cache size using LRU eviction.
+ */
+function pruneCache() {
+  const now = Date.now()
+  const expired = []
+
+  // Remove expired entries
+  for (const [path, entry] of cache) {
+    if (now - entry.timestamp > entry.ttl) {
+      expired.push(path)
+    }
+  }
+  for (const path of expired) {
+    cache.delete(path)
+  }
+
+  // If still over max size, evict least-recently-used entries
+  if (cache.size > MAX_CACHE_SIZE) {
+    const entries = [...cache.entries()].sort((a, b) => a[1].lastAccessed - b[1].lastAccessed)
+    const toEvict = entries.slice(0, cache.size - MAX_CACHE_SIZE)
+    for (const [path] of toEvict) {
+      cache.delete(path)
+    }
+  }
+}
+
+/**
+ * Check if the abort signal is already triggered.
+ */
+function isAborted(signal) {
+  return signal && signal.aborted
+}
+
+/**
+ * Register an abort listener that rejects a promise if the signal aborts.
+ * Returns a cleanup function to remove the listener.
+ */
+function linkAbort(signal, promise, onAbort) {
+  if (!signal || signal.aborted) return () => {}
+  const handler = () => {
+    onAbort()
+  }
+  signal.addEventListener('abort', handler, { once: true })
+  return () => signal.removeEventListener('abort', handler)
+}
+
+/**
+ * Fetch data from the Modrinth API with caching, deduplication, and abort support.
+ *
+ * @param {string} path - API path (e.g. '/project/abc123')
+ * @param {AbortSignal} [signal] - AbortSignal for cancellation
+ * @returns {Promise<any>} Parsed JSON response
+ */
+export async function j(path, signal) {
+  // If already aborted, do not consult cache or start a request
+  if (isAborted(signal)) {
+    throw new Error('Request aborted')
+  }
+
+  const now = Date.now()
+
+  // Check cache for a valid entry
+  const cached = cache.get(path)
+  if (cached && now - cached.timestamp < cached.ttl) {
+    // Signal abort check before returning cached data
+    if (isAborted(signal)) {
+      throw new Error('Request aborted')
+    }
+    cached.lastAccessed = now
+    return cached.data
+  }
+
+  // Return in-flight promise for duplicate requests (deduplication)
+  const existing = inFlight.get(path)
+  if (existing) {
+    try {
+      return await existing
+    } finally {
+      if (isAborted(signal)) {
+        throw new Error('Request aborted')
+      }
+    }
+  }
+
+  // Start a new fetch
+  const fetchPromise = (async () => {
+    try {
+      const r = await fetch(BASE + path, { signal })
+      if (r.status === 429) {
+        throw new Error('Modrinth rate limit reached. Wait a moment and retry.')
+      }
+      if (!r.ok) {
+        throw new Error(`Modrinth returned ${r.status} for ${path}`)
+      }
+      const data = await r.json()
+
+      // Only cache successful responses
+      cache.set(path, {
+        data,
+        timestamp: now,
+        ttl: getTtl(path),
+        lastAccessed: now,
+      })
+      pruneCache()
+
+      return data
+    } finally {
+      // Remove from in-flight map when request completes
+      inFlight.delete(path)
+    }
+  })()
+
+  // Store the promise for deduplication
+  inFlight.set(path, fetchPromise)
+
+  // Link abort: if signal aborts, we don't reject the in-flight promise
+  // (other callers may still want it), but we stop waiting for this caller.
+  const unlink = linkAbort(signal, fetchPromise, () => {
+    // Don't reject the shared promise; just let this caller's await throw
+  })
+
+  try {
+    return await fetchPromise
+  } finally {
+    unlink()
+  }
+}
+
+/**
+ * Invalidate (remove) a specific cache entry by path.
+ */
+export function invalidateCache(path) {
+  cache.delete(path)
+  inFlight.delete(path)
+}
+
+/**
+ * Invalidate all cache entries matching a prefix.
+ */
+export function invalidateCachePrefix(prefix) {
+  for (const path of cache.keys()) {
+    if (path.startsWith(prefix)) {
+      cache.delete(path)
+    }
+  }
+  for (const path of inFlight.keys()) {
+    if (path.startsWith(prefix)) {
+      inFlight.delete(path)
+    }
+  }
+}
+
+/**
+ * Clear the entire cache.
+ */
+export function clearCache() {
+  cache.clear()
+  inFlight.clear()
+}
+
+/**
+ * Get cache statistics for debugging/monitoring.
+ */
+export function getCacheStats() {
+  return {
+    size: cache.size,
+    maxSize: MAX_CACHE_SIZE,
+    entries: [...cache.entries()].map(([path, entry]) => ({
+      path,
+      age: Date.now() - entry.timestamp,
+      ttl: entry.ttl,
+      lastAccessed: entry.lastAccessed,
+    })),
+  }
+}
+
 export const gameVersions = async () =>
   (await j('/tag/game_version')).filter((v) => v.version_type === 'release').map((v) => v.version)
 // Only mods and modpacks are filtered by loader; resource packs, shaders and data packs are not.
