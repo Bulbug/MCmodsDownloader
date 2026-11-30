@@ -29,7 +29,7 @@ permissions:
 
 jobs:
   build-and-release:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -54,6 +54,8 @@ jobs:
 
       - name: Build web assets
         run: npm run build
+      - name: Run tests
+        run: npm test
 
       - name: Configure Git
         run: |
@@ -71,7 +73,14 @@ jobs:
         run: echo "VERSION=$(node -p "require('./package.json').version")" >> $GITHUB_OUTPUT
 
       - name: Build Electron apps
-        run: npx electron-builder --linux --win --publish=never
+        run: |
+          if [ "${{ matrix.os }}" == "ubuntu-latest" ]; then
+            npx electron-builder --linux --publish=never
+          elif [ "${{ matrix.os }}" == "windows-latest" ]; then
+            npx electron-builder --win --publish=never
+          elif [ "${{ matrix.os }}" == "macos-latest" ]; then
+            npx electron-builder --mac --publish=never
+          fi
 
       - name: Extract release notes from CHANGELOG.md
         id: changelog
