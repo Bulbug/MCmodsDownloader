@@ -1,0 +1,102 @@
+.mod-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--panel);
+  cursor: pointer;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.mod-card:hover {
+  border-color: var(--mute);
+}
+
+.mod-card.selected {
+  border-color: var(--copper);
+  box-shadow: 0 0 0 2px var(--copper-bg);
+}
+
+.mod-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.mod-title {
+  margin: 0;
+  font: 600 14px var(--font);
+  color: var(--text);
+}
+
+.mod-type {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--mute);
+  background: var(--panel2);
+  padding: 2px 6px;
+  border-radius: 99px;
+}
+
+.mod-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 8px;
+  object-fit: cover;
+}
+
+.mod-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+
+.toggle-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--panel);
+  color: var(--text);
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.toggle-btn:hover {
+  border-color: var(--copper);
+  color: var(--copper);
+}
+
+.toggle-btn.selected {
+  background: var(--copper);
+  color: var(--copper-ink);
+  border-color: var(--copper);
+}
+
+.detail-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--panel);
+  color: var(--mute);
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.detail-btn:hover {
+  border-color: var(--mute);
+  color: var(--text);
+  background: var(--panel2);
+}

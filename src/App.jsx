@@ -5,19 +5,20 @@ import Details from './Details.jsx'
 import Sidebar from './Sidebar.jsx'
 import PackPanel from './PackPanel.jsx'
 import ToastContainer from './ToastContainer.jsx'
+import { ModCard, DownloadProgress } from './components/index.js'
 import { gameVersions, search, resolve, mrpackToMods, j, versionsPath } from './api.js'
 import { convertMrpack } from './services/packConverter.js'
 import { createDownloadService } from './services/downloader.js'
+import { getPerfMods, findConflicts, categorizeDependency, isValidLoader, getPluginLoader } from './services/dependencyResolver.js'
+import { useDownloads } from './hooks/useDownloads.js'
+import { useModpack } from './hooks/useModpack.js'
 import { TYPES, T, typeOf, PLUGIN_LOADERS, PLUGIN_NAMES, CATS } from './types.js'
 
 const LOADERS = ['fabric', 'forge', 'neoforge', 'quilt']
 const LOADER_NAMES = { fabric: 'Fabric', forge: 'Forge', neoforge: 'NeoForge', quilt: 'Quilt' }
 const SORTS = [['relevance', 'Relevance'], ['downloads', 'Downloads'], ['follows', 'Follows'], ['updated', 'Recently updated']]
 const PAGE_SIZE = 20, MAX_PAGES = 100
-const LOADER_META = { fabric: ['https://meta.fabricmc.net/v2/versions/loader', 'fabric-loader'], quilt: ['https://meta.quiltmc.org/v3/versions/loader', 'quilt-loader'] }
 const CONFLICTS = [['starlight', 'scalablelux'], ['starlight', 'phosphor'], ['scalablelux', 'phosphor'], ['lithium', 'canary'], ['sodium', 'embeddium'], ['sodium', 'rubidium'], ['embeddium', 'rubidium'], ['iris', 'oculus']]
-const PERF = { fabric: ['sodium', 'lithium', 'ferrite-core', 'modernfix', 'entityculling', 'immediatelyfast'], forge: ['embeddium', 'modernfix', 'ferrite-core', 'entityculling', 'immediatelyfast'] }
-PERF.quilt = PERF.fabric; PERF.neoforge = PERF.forge
 const DL_HOSTS = ['cdn.modrinth.com', 'github.com', 'raw.githubusercontent.com', 'gitlab.com']
 
 const okPath = (p) => typeof p === 'string' && !!p && !p.startsWith('/') && !/^[A-Za-z]:/.test(p) && !p.split(/[\\/]/).includes('..')
@@ -42,6 +43,11 @@ function validPack(d) {
 }
 
 export default function App() {
+  // ===== Hooks =====
+  const { dl, setDl, cancel, lastZip, cancelDownload, retryFailed, createDownloader, resetDownload } = useDownloads()
+  const { packs, setPacks, favs, setFavs, packName, setPackName, savePack, openPack, renamePack, dupPack, delPack, toggleFav } = useModpack()
+
+  // ===== UI State =====
   const [versions, setVersions] = useState([])
   const [version, setVersion] = useState('')
   const [loader, setLoader] = useState('fabric')
@@ -62,13 +68,9 @@ export default function App() {
   const [selected, setSelected] = useState([])
   const [plan, setPlan] = useState([])
   const [planBusy, setPlanBusy] = useState(false)
-  const [dl, setDl] = useState(null)
   const [panel, setPanel] = useState(false)
   const [view, setView] = useState('browse')
-  const [favs, setFavs] = useState([])
-  const [packs, setPacks] = useState([])
   const [detail, setDetail] = useState(null)
-  const [packName, setPackName] = useState('')
   const [note, setNote] = useState('')
   const [updates, setUpdates] = useState({})
   const [pending, setPending] = useState({})
@@ -76,16 +78,31 @@ export default function App() {
   const [theme, setTheme] = useState('dark')
   const [launcherFolder, setLauncherFolder] = useState('')
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  const [searchHist, setSearchHist] = useState([])
+  const [showHist, setShowHist] = useState(false)
+  const [toasts, setToasts] = useState([])
 
   const abort = useRef(null)
-  const cancel = useRef(null)
-  const lastZip = useRef(null)
-  const searchRef = useRef(null)
   const convAbort = useRef(null)
-  const [searchHist, setSearchHist] = useState([])
-const [showHist, setShowHist] = useState(false)
-const [toasts, setToasts] = useState([])
+  const searchRef = useRef(null)
 
+  // ===== Derived =====
+  const isPlugin = type === 'plugin'
+  const curLoader = isPlugin ? ploader : loader
+  const loaderLabel = isPlugin ? PLUGIN_NAMES[ploader] : LOADER_NAMES[loader]
+
+  const broken = plan.filter((p) => p.error)
+  const ready = plan.filter((p) => p.file)
+  const canExport = ready.length > 0 && !broken.length && !planBusy && !dl?.running
+  const counts = { selection: selected.length, packs: packs.length, favorites: favs.length }
+
+  // ===== Toast helper =====
+  const toast = (msg, type = 'info', dur = 4000) => {
+    const id = Date.now()
+    setToasts((t) => [...t, { id, msg, type, dur }])
+  }
+
+  // ===== Init =====
   useEffect(() => {
     async function init() {
       if (window.app) {
@@ -106,20 +123,19 @@ const [toasts, setToasts] = useState([])
     }
     init()
     gameVersions().then((v) => { setVersions(v); setVersion((c) => c || v[0]) }).catch((e) => setError(e.message))
-  }, [tick])
+  }, [tick, setPacks, setFavs])
 
+  // ===== Persist config =====
   useEffect(() => {
     if (window.app) window.app.write({ version, loader, ploader, type, theme, launcherFolder })
     document.documentElement.dataset.theme = theme
   }, [version, loader, ploader, type, theme, launcherFolder])
 
+  // ===== Persist packs/favs =====
   useEffect(() => { if (window.app) window.app.writePacks(packs) }, [packs])
   useEffect(() => { if (window.app) window.app.writeFavs(favs) }, [favs])
 
-  const isPlugin = type === 'plugin'
-  const curLoader = isPlugin ? ploader : loader
-  const loaderLabel = isPlugin ? PLUGIN_NAMES[ploader] : LOADER_NAMES[loader]
-
+  // ===== Search =====
   const runSearch = (offset) => {
     if (!version) return
     abort.current?.abort()
@@ -148,6 +164,7 @@ const [toasts, setToasts] = useState([])
     return () => clearTimeout(t)
   }, [fkey, page])
 
+  // ===== Keyboard =====
   useEffect(() => {
     const onKey = (e) => {
       if (e.key === 'Escape') setPanel(false)
@@ -160,6 +177,7 @@ const [toasts, setToasts] = useState([])
   const pages = Math.min(Math.ceil(total / PAGE_SIZE), MAX_PAGES)
   const goPage = (n) => { if (n < 1 || n > pages || n === page) return; setHits([]); setPage(n); window.scrollTo({ top: 0, behavior: 'smooth' }) }
 
+  // ===== Dependency resolution =====
   useEffect(() => {
     if (!version || !selected.length) { setPlan([]); return }
     let dead = false
@@ -168,104 +186,87 @@ const [toasts, setToasts] = useState([])
     return () => { dead = true }
   }, [selected, version, loader, ploader])
 
+  // ===== Selection =====
   const toggle = (h) => setSelected((s) => (s.some((x) => x.id === h.project_id) ? s.filter((x) => x.id !== h.project_id) : [...s, { id: h.project_id, title: h.title, type: typeOf(type) }]))
   const toggleLog = (h) => {
     const on = selected.some((x) => x.id === h.project_id)
     toggle(h)
     toast(on ? 'Removed from pack' : 'Added to pack', on ? 'info' : 'success', 1200)
   }
-  const broken = plan.filter((p) => p.error)
-  const ready = plan.filter((p) => p.file)
-  const canExport = ready.length > 0 && !broken.length && !planBusy && !dl?.running
 
-  const toggleFav = (f) => setFavs((a) => (a.some((x) => x.id === f.id) ? a.filter((x) => x.id !== f.id) : [...a, f]))
   const addRemove = (id, title, t) => setSelected((s) => (s.some((x) => x.id === id) ? s.filter((x) => x.id !== id) : [...s, { id, title, type: typeOf(t) }]))
 
-  const savePack = () => {
-    const p = {
-      id: crypto.randomUUID(),
-      name: packName.trim() || `Pack ${packs.length + 1}`,
-      version, loader, ploader,
-      mods: selected,
-      saved: Date.now(),
-      vers: Object.fromEntries(ready.map((x) => [x.id, { vid: x.version.id, num: x.version.version_number, title: x.title }]))
-    }
-    setPacks((ps) => [...ps, p])
-    setPackName('')
-    toast(`Pack "${p.name}" saved`, 'success', 3000)
+  const toggleFavHandler = (f) => toggleFav(f, setFavs)
+
+  // ===== Pack operations =====
+  const savePackHandler = () => {
+    savePack(selected, version, loader, ploader, packs, setPacks, setPackName, setNote, toast)
   }
 
-  const openPack = (p) => {
+  const openPackHandler = (p) => {
     if (selected.length && !confirm('Replace your current selection with this pack?')) return
-    setVersion(p.version); setLoader(LOADERS.includes(p.loader) ? p.loader : 'fabric'); setPloader(PLUGIN_LOADERS[p.ploader] ? p.ploader : 'paper'); setSelected(p.mods.filter((m) => m && m.id)); setView('browse')
+    openPack(p, setVersion, setLoader, setPloader, setSelected, setView)
   }
 
-  const renamePack = (p) => { const n = prompt('Rename pack', p.name)?.trim(); if (n) setPacks((a) => a.map((x) => (x.id === p.id ? { ...x, name: n } : x))) }
-  const dupPack = (p) => setPacks((a) => [...a, { ...p, id: crypto.randomUUID(), name: p.name + ' (copy)' }])
-  const delPack = (p) => confirm(`Delete "${p.name}"?`) && setPacks((a) => a.filter((x) => x.id !== p.id))
+  const renamePackHandler = (p) => { const n = prompt('Rename pack', p.name)?.trim(); if (n) renamePack(p, n, setPacks) }
+  const delPackHandler = (p) => { delPack(p, setPacks) }
 
-  const toast = (msg, type = 'info', dur = 4000) => {
-    const id = Date.now()
-    setToasts((t) => [...t, { id, msg, type, dur }])
+  const applyPack = (d) => {
+    if (selected.length && !confirm('Replace your current selection with this pack?')) return
+    setVersion(d.v); setLoader(d.l); if (d.p) setPloader(d.p); setSelected(d.m); setView('browse')
   }
 
-  const clearHistory = () => {
-    if (!searchHist.length) return
-    setSearchHist([])
-    setShowHist(false)
-    toast('Search history cleared', 'info', 2500)
+  // ===== Share link =====
+  const copyLink = async () => {
+    const url = `${location.origin}${location.pathname}#pack=${toB64({ v: version, l: loader, p: ploader, m: selected })}`
+    try { await navigator.clipboard.writeText(url); setNote('Share link copied.') } catch { prompt('Copy this share link:', url) }
   }
 
-  const retryFailed = () => {
-    if (!dl?.failed?.length || dl?.running) return
-    setSelected((s) => [...s, ...dl.failed.map((f) => ({ id: f.id, title: f.title, type: f.type }))])
-    setDl(null)
+  // ===== Share link from URL hash =====
+  useEffect(() => {
+    const m = location.hash.match(/^#pack=(.+)$/)
+    if (!m) return
+    history.replaceState(null, '', location.pathname)
+    try { applyPack(validPack(fromB64(m[1]))) } catch { setNote('That share link is invalid or damaged.') }
+  }, [])
+
+  // ===== Import .mrpack / manifest =====
+  async function readMrpack(blob) {
+    const z = await JSZip.loadAsync(blob)
+    const entry = z.file('modrinth.index.json')
+    if (!entry) throw new Error('modrinth.index.json is missing')
+    const idx = JSON.parse(await entry.async('string'))
+    const { mods, missing } = await mrpackToMods(idx)
+    const dep = idx.dependencies || {}
+    const key = [['fabric-loader', 'fabric'], ['quilt-loader', 'quilt'], ['neoforge', 'neoforge'], ['forge', 'forge']].find(([k]) => dep[k])
+    return { d: { v: dep.minecraft, l: key ? key[1] : loader, m: mods }, missing }
   }
 
-  const addPerfMods = async () => {
-    if (perfBusy) return
-    setPerfBusy(true)
+  function finishImport(d, missing) {
+    const v = validPack(d)
+    applyPack(v)
+    let msg = `Imported ${v.m.length} item(s).`
+    if (missing) msg += ` ${missing} file(s) were not found on Modrinth and were skipped.`
+    if (d.m.length > v.m.length) msg += ` Only the first ${v.m.length} of ${d.m.length} were loaded.`
+    setNote(msg)
+  }
+
+  async function importFile(e) {
+    const f = e.target.files[0]; e.target.value = ''
+    if (!f) return
+    setNote('Importing…')
     try {
-      const perf = PERF[curLoader] || []
-      const existing = new Set(selected.map((s) => s.id))
-      const toAdd = perf.filter((id) => !existing.has(id))
-      if (!toAdd.length) {
-        setNote('Performance mods already added!')
-        setPerfBusy(false)
-        return
+      if (f.name.endsWith('.mrpack')) {
+        const { d, missing } = await readMrpack(f)
+        finishImport(d, missing)
+      } else {
+        const man = JSON.parse(await f.text())
+        finishImport({ v: man.minecraft, l: man.loader, m: (man.mods || []).filter((x) => x.reason === 'selected').map((x) => ({ id: x.projectId, title: x.project, type: x.type })) }, 0)
       }
-      setSelected((s) => [...s, ...toAdd.map((id) => ({ id, title: id, type: typeOf(type) }))])
-      toast(`Added ${toAdd.length} performance mod(s)`, 'success', 3000)
-    } catch (e) {
-      setError(e.message)
-    } finally {
-      setPerfBusy(false)
-    }
+    } catch (err) { setNote('Import failed: ' + err.message) }
   }
 
-  const resetAll = async () => {
-    if (!confirm('Erase saved packs, favorites and selection?')) return
-    if (window.app) {
-      await window.app.write({ version: '', launcherFolder: '', theme: 'dark', loader: 'fabric', ploader: 'paper' })
-      await window.app.writePacks([])
-      await window.app.writeFavs([])
-    }
-    setPacks([]); setFavs([]); setSelected([])
-    setVersion(''); setLoader('fabric'); setType('mod'); setTheme('dark'); setLauncherFolder('')
-  }
-
-  const selectLauncherFolder = async () => {
-    if (!window.app) return
-    const res = await window.app.showOpenDialog({
-      title: 'Select Legacy Launcher Game Folder',
-      properties: ['openDirectory']
-    })
-    if (!res.canceled && res.filePaths[0]) {
-      setLauncherFolder(res.filePaths[0])
-    }
-  }
-
-  // Install directly into the Legacy Launcher game folder
+  // ===== Download flows =====
   async function installToLauncher() {
     if (!launcherFolder) {
       alert('Please set your Legacy Launcher folder in Settings first!')
@@ -322,7 +323,6 @@ const [toasts, setToasts] = useState([])
       return
     }
 
-    // Write downloaded files to disk
     try {
       const { written, skipped } = await downloader.writeToDisk(results, {
         baseDir: launcherFolder,
@@ -391,12 +391,10 @@ const [toasts, setToasts] = useState([])
       return
     }
 
-    // Add downloaded files to ZIP
     for (const result of results) {
       const p = list.find((x) => safe(x.file.filename) === result.filename)
       if (!p) continue
 
-      const want = p.file.hashes?.sha512
       const name = result.filename
       const dir = T[typeOf(p.type)].dir
       zip.file(dir + '/' + name, result.buffer)
@@ -406,7 +404,6 @@ const [toasts, setToasts] = useState([])
     setDl((d) => ({ ...d, stage: 'Building ZIP…' }))
     zip.file('manifest.json', JSON.stringify({ app: 'DIV Modpack Builder', exported: new Date().toISOString(), minecraft: snap.version, loader: snap.loader, ...(snap.files.some((f) => f.type === 'plugin') ? { pluginPlatform: snap.ploader } : {}), mods: snap.files, failed: downloadFailed.map((f) => f.title) }, null, 2))
 
-    // Save blob
     const blob = await zip.generateAsync({ type: 'blob' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a'); a.href = url; a.download = `div-modpack-${snap.version}-${snap.loader}.zip`; a.click()
@@ -416,46 +413,7 @@ const [toasts, setToasts] = useState([])
     setDl({ running: false, done: snap.files.length, total: snap.files.length + downloadFailed.length, failed: downloadFailed, retried: !!only, bytesDownloaded: totalBytesDownloaded })
   }
 
-  async function copyLink() {
-    const url = `${location.origin}${location.pathname}#pack=${toB64({ v: version, l: loader, p: ploader, m: selected })}`
-    try { await navigator.clipboard.writeText(url); setNote('Share link copied.') } catch { prompt('Copy this share link:', url) }
-  }
-
-  async function readMrpack(blob) {
-    const z = await JSZip.loadAsync(blob)
-    const entry = z.file('modrinth.index.json')
-    if (!entry) throw new Error('modrinth.index.json is missing')
-    const idx = JSON.parse(await entry.async('string'))
-    const { mods, missing } = await mrpackToMods(idx)
-    const dep = idx.dependencies || {}
-    const key = [['fabric-loader', 'fabric'], ['quilt-loader', 'quilt'], ['neoforge', 'neoforge'], ['forge', 'forge']].find(([k]) => dep[k])
-    return { d: { v: dep.minecraft, l: key ? key[1] : loader, m: mods }, missing }
-  }
-
-  function finishImport(d, missing) {
-    const v = validPack(d)
-    applyPack(v)
-    let msg = `Imported ${v.m.length} item(s).`
-    if (missing) msg += ` ${missing} file(s) were not found on Modrinth and were skipped.`
-    if (d.m.length > v.m.length) msg += ` Only the first ${v.m.length} of ${d.m.length} were loaded.`
-    setNote(msg)
-  }
-
-  async function importFile(e) {
-    const f = e.target.files[0]; e.target.value = ''
-    if (!f) return
-    setNote('Importing…')
-    try {
-      if (f.name.endsWith('.mrpack')) {
-        const { d, missing } = await readMrpack(f)
-        finishImport(d, missing)
-      } else {
-        const man = JSON.parse(await f.text())
-        finishImport({ v: man.minecraft, l: man.loader, m: (man.mods || []).filter((x) => x.reason === 'selected').map((x) => ({ id: x.projectId, title: x.project, type: x.type })) }, 0)
-      }
-    } catch (err) { setNote('Import failed: ' + err.message) }
-  }
-
+  // ===== Convert .mrpack =====
   async function convertMrpack(file) {
     if (!file) return
     if (!/\.mrpack$/i.test(file.name)) { setConv({ error: 'That is not a .mrpack file.' }); return }
@@ -491,8 +449,6 @@ const [toasts, setToasts] = useState([])
       }
       if (ac.signal.aborted) { setConv({ cancelled: true }); return }
       setConv((c) => ({ ...c, stage: 'Building ZIP…' }))
-      const overrides = await j('/version/' + snap.version + '?include=files') // Not quite right, need to get overrides from the mrpack
-      // For now, just build the zip with the mods
       snap.zip.file('manifest.json', JSON.stringify({ app: 'DIV Modpack Builder', exported: new Date().toISOString(), minecraft: snap.version, loader: snap.loader, ...(snap.files.some((f) => f.type === 'plugin') ? { pluginPlatform: snap.ploader } : {}), mods: snap.files, failed }, null, 2))
       const blob = await snap.zip.generateAsync({ type: 'blob' })
       const url = URL.createObjectURL(blob)
@@ -505,6 +461,7 @@ const [toasts, setToasts] = useState([])
     }
   }
 
+  // ===== Updates =====
   async function checkUpdates(p) {
     const set = (m) => setUpdates((u) => ({ ...u, [p.id]: m }))
     if (!p.vers) { set('No version data saved. Re-save this pack to enable update checks.'); return }
@@ -532,19 +489,51 @@ const [toasts, setToasts] = useState([])
     setVersion(p.version); setLoader(p.loader); setPloader(PLUGIN_LOADERS[p.ploader] ? p.ploader : 'paper'); setSelected(p.mods.filter((m) => m && m.id)); setView('browse')
   }
 
-  const applyPack = (d) => {
-    if (selected.length && !confirm('Replace your current selection with this pack?')) return
-    setVersion(d.v); setLoader(d.l); if (d.p) setPloader(d.p); setSelected(d.m); setView('browse')
+  // ===== Launcher folder =====
+  const selectLauncherFolder = async () => {
+    if (!window.app) return
+    const res = await window.app.showOpenDialog({
+      title: 'Select Legacy Launcher Game Folder',
+      properties: ['openDirectory']
+    })
+    if (!res.canceled && res.filePaths[0]) {
+      setLauncherFolder(res.filePaths[0])
+    }
   }
 
-  useEffect(() => {
-    const m = location.hash.match(/^#pack=(.+)$/)
-    if (!m) return
-    history.replaceState(null, '', location.pathname)
-    try { applyPack(validPack(fromB64(m[1]))) } catch { setNote('That share link is invalid or damaged.') }
-  }, [])
+  // ===== Performance mods =====
+  const addPerfMods = async () => {
+    if (perfBusy) return
+    setPerfBusy(true)
+    try {
+      const perf = getPerfMods(curLoader)
+      const existing = new Set(selected.map((s) => s.id))
+      const toAdd = perf.filter((id) => !existing.has(id))
+      if (!toAdd.length) {
+        setNote('Performance mods already added!')
+        setPerfBusy(false)
+        return
+      }
+      setSelected((s) => [...s, ...toAdd.map((id) => ({ id, title: id, type: typeOf(type) }))])
+      toast(`Added ${toAdd.length} performance mod(s)`, 'success', 3000)
+    } catch (e) {
+      setError(e.message)
+    } finally {
+      setPerfBusy(false)
+    }
+  }
 
-  const counts = { selection: selected.length, packs: packs.length, favorites: favs.length }
+  // ===== Reset =====
+  const resetAll = async () => {
+    if (!confirm('Erase saved packs, favorites and selection?')) return
+    if (window.app) {
+      await window.app.write({ version: '', launcherFolder: '', theme: 'dark', loader: 'fabric', ploader: 'paper' })
+      await window.app.writePacks([])
+      await window.app.writeFavs([])
+    }
+    setPacks([]); setFavs([]); setSelected([])
+    setVersion(''); setLoader('fabric'); setType('mod'); setTheme('dark'); setLauncherFolder('')
+  }
 
   return (
     <div className="app">
@@ -555,10 +544,23 @@ const [toasts, setToasts] = useState([])
         <div className="header-center">
           <label className="search" onClick={() => setShowHist(showHist ? false : !!searchHist.length)}>
             <Search size={18} />
-            <input ref={searchRef} placeholder={`Search ${T[type].label.toLowerCase()} for Minecraft ${version}`} aria-label="Search" value={query} onChange={(e) => { setQuery(e.target.value); if (view !== 'browse') setView('browse'); setShowHist(false) }} onFocus={() => setShowHist(!!searchHist.length)} onBlur={() => setShowHist(false)} /><kbd aria-hidden="true">/</kbd>
+            <input
+              ref={searchRef}
+              placeholder={`Search ${T[type].label.toLowerCase()} for Minecraft ${version}`}
+              aria-label="Search"
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value)
+                if (view !== 'browse') setView('browse')
+                setShowHist(false)
+              }}
+              onFocus={() => setShowHist(!!searchHist.length)}
+              onBlur={() => setShowHist(false)}
+            />
+            <kbd aria-hidden="true">/</kbd>
             {searchHist.length && showHist && (
               <div className="search-hist">
-                <div className="hist-header"><b>Recent searches</b><button className="icon" aria-label="Clear history" onClick={clearHistory}><Trash2 size={14} /></button></div>
+                <div className="hist-header"><b>Recent searches</b><button className="icon" aria-label="Clear history" onClick={() => { setSearchHist([]); setShowHist(false); toast('Search history cleared', 'info', 2500) }}><Trash2 size={14} /></button></div>
                 {searchHist.map((s) => (
                   <div key={s.query} className="hist-item" onClick={() => { setQuery(s.query); setVersion(s.version || version); setLoader(s.loader || loader); setType(s.type || type); setView('browse'); setShowHist(false) }}>
                     <b>{s.query}</b>
@@ -629,7 +631,7 @@ const [toasts, setToasts] = useState([])
                       </div>
                       <div className="card-actions">
                         <button onClick={() => setDetail({ id: h.project_id, title: h.title, type })} className="details-btn">Details</button>
-                        <button className={'fav-btn' + (favs.some((f) => f.id === h.project_id) ? ' on' : '')} aria-label={`Favorite ${h.title}`} onClick={() => toggleFav({ id: h.project_id, title: h.title, icon: h.icon_url, slug: h.slug, type })}><Heart size={16} /></button>
+                        <button className={'fav-btn' + (favs.some((f) => f.id === h.project_id) ? ' on' : '')} aria-label={`Favorite ${h.title}`} onClick={() => toggleFavHandler({ id: h.project_id, title: h.title, icon: h.icon_url, slug: h.slug, type })}><Heart size={16} /></button>
                         <button className={'addbtn' + (on ? ' on' : '')} aria-pressed={on} aria-label={`Add ${h.title} to pack`} onClick={() => toggleLog(h)}>{on ? <Check size={18} /> : <Plus size={20} />}</button>
                       </div>
                     </article>
@@ -659,7 +661,7 @@ const [toasts, setToasts] = useState([])
                       <div className="body"><h3>{f.title}</h3>
                         <div className="row">
                           <button onClick={() => setDetail({ id: f.id, title: f.title, type: f.type })}>Details</button>
-                          <button className="icon" aria-label={`Remove ${f.title} from favorites`} onClick={() => toggleFav(f)}><Trash2 size={14} /></button>
+                          <button className="icon" aria-label={`Remove ${f.title} from favorites`} onClick={() => toggleFavHandler(f)}><Trash2 size={14} /></button>
                         </div></div>
                       <button className={'addbtn' + (on ? ' on' : '')} aria-pressed={on} aria-label={`Add ${f.title} to pack`} onClick={() => addRemove(f.id, f.title, f.type)}>{on ? <Check size={18} /> : <Plus size={20} />}</button>
                     </article>
@@ -673,7 +675,7 @@ const [toasts, setToasts] = useState([])
               <h2>Saved modpacks</h2>
               <div className="bar">
                 <input style={{ flex: 1 }} placeholder="Name this pack" value={packName} onChange={(e) => setPackName(e.target.value)} />
-                <button className="primary" disabled={!selected.length} onClick={savePack}>Save current selection</button>
+                <button className="primary" disabled={!selected.length} onClick={savePackHandler}>Save current selection</button>
               </div>
               {!packs.length && <p className="empty">No saved packs yet. Pick some mods, name the pack and save it.</p>}
               <ul>
@@ -681,8 +683,8 @@ const [toasts, setToasts] = useState([])
                   <li key={p.id}>
                     <div><b>{p.name}</b><small>{p.mods.length} mods · Minecraft {p.version} · {p.loader}</small>{updates[p.id] && <small>{updates[p.id]}</small>}</div>
                     <div className="row">
-                      <button onClick={() => checkUpdates(p)}>Check updates</button>{pending[p.id] && <button className="primary" onClick={() => updatePack(p)}>Update pack</button>}<button onClick={() => openPack(p)}>Open</button><button onClick={() => renamePack(p)}>Rename</button>
-                      <button onClick={() => dupPack(p)}>Duplicate</button><button className="icon" aria-label="Delete pack" onClick={() => delPack(p)}><Trash2 size={14} /></button>
+                      <button onClick={() => checkUpdates(p)}>Check updates</button>{pending[p.id] && <button className="primary" onClick={() => updatePack(p)}>Update pack</button>}<button onClick={() => openPackHandler(p)}>Open</button><button onClick={() => renamePackHandler(p)}>Rename</button>
+                      <button onClick={() => dupPack(p, setPacks)}>Duplicate</button><button className="icon" aria-label="Delete pack" onClick={() => delPackHandler(p)}><Trash2 size={14} /></button>
                     </div>
                   </li>
                 ))}
@@ -766,10 +768,20 @@ const [toasts, setToasts] = useState([])
           installToLauncher={installToLauncher}
           exportZip={exportZip}
           cancelDownload={() => cancel.current?.abort()}
-          onRetryFailed={retryFailed}
+          onRetryFailed={() => {
+            const result = retryFailed()
+            if (result) {
+              setSelected((s) => [...s, ...result.failedMods])
+              result.clearDl()
+            }
+          }}
           clearSelection={() => confirm('Clear all selected mods?') && setSelected([])}
           removeFromSelection={(id) => setSelected((s) => s.filter((x) => x.id !== id))}
           copyLink={copyLink}
+          version={version}
+          loader={loader}
+          ploader={ploader}
+          isPlugin={isPlugin}
         />
       </div>
       {(selected.length > 0 || dl) && (
