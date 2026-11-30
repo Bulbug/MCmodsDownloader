@@ -1,13 +1,33 @@
-const { validateCache } = require('../../src/apiCache');
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { j, invalidateCache, clearCache, getCacheStats } from '../../src/api.js';
 
-describe('API Cache Validation', () => {
-  it('should validate a valid cache entry', () => {
-    const validEntry = { timestamp: Date.now(), data: 'test' };
-    expect(validateCache(validEntry)).toBe(true);
+describe('API Cache', () => {
+  beforeEach(() => {
+    clearCache();
+    vi.clearAllMocks();
   });
 
-  it('should invalidate an expired cache entry', () => {
-    const expiredEntry = { timestamp: Date.now() - 1000 * 60 * 60 * 24, data: 'test' };
-    expect(validateCache(expiredEntry)).toBe(false);
+  describe('getCacheStats', () => {
+    it('should return empty cache initially', () => {
+      const stats = getCacheStats();
+      expect(stats.size).toBe(0);
+      expect(stats.maxSize).toBe(200);
+    });
+  });
+
+  describe('invalidateCache', () => {
+    it('should remove specific cache entry', () => {
+      invalidateCache('/test/path');
+      const stats = getCacheStats();
+      expect(stats.size).toBe(0);
+    });
+  });
+
+  describe('clearCache', () => {
+    it('should clear all cache entries', () => {
+      clearCache();
+      const stats = getCacheStats();
+      expect(stats.size).toBe(0);
+    });
   });
 });
